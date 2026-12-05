@@ -43,15 +43,15 @@ camera.position.set(2.9, 3.2, 5.85);
 camera.lookAt(0, 0.32, 0);
 camera.updateMatrixWorld();
 
-const key = new THREE.DirectionalLight(0xe8e8ea, 0.7);
+const key = new THREE.DirectionalLight(0xe8e8ea, 0.84);
 key.position.set(2.6, 3.2, 3.4);
 scene.add(key);
 
-const fill = new THREE.DirectionalLight(0xc8c8cc, 0.24);
+const fill = new THREE.DirectionalLight(0xc8c8cc, 0.16);
 fill.position.set(-3.2, 1.4, 2.6);
 scene.add(fill);
 
-const rim = new THREE.DirectionalLight(0xe6eef4, 1.85);
+const rim = new THREE.DirectionalLight(0xe6eef4, 2.08);
 rim.position.set(-0.4, 1.6, -4.4);
 scene.add(rim);
 
@@ -59,7 +59,7 @@ const rimKick = new THREE.DirectionalLight(0xd2d8de, 0.55);
 rimKick.position.set(2.8, 0.8, -3.2);
 scene.add(rimKick);
 
-const hemi = new THREE.HemisphereLight(0x3a3a40, 0x0a0a0a, 0.32);
+const hemi = new THREE.HemisphereLight(0x3a3a40, 0x0a0a0a, 0.24);
 scene.add(hemi);
 
 const geometry = buildOloidGeometry(segments);
