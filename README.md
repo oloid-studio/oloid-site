@@ -11,7 +11,7 @@ npm install
 npm run dev
 ```
 
-The dev and preview servers use the GitHub Pages base path `/oloid-site/`. Open `http://127.0.0.1:5173/oloid-site/`.
+Open `http://127.0.0.1:5173/`.
 
 Production build:
 
@@ -20,12 +20,12 @@ npm run build
 npm run preview
 ```
 
-Then open `http://127.0.0.1:4173/oloid-site/`.
+Then open `http://127.0.0.1:4173/`.
 
 ## Contact
 
-The footer mailto is a placeholder (`hello@example.com` in `src/config.js`). It must not go live. Set `CONTACT_EMAIL` once a real address is chosen.
+The footer mailto is `hello@oloid.studio` (`CONTACT_EMAIL` in `src/config.js`).
 
 ## Hosting
 
-The site is meant to be published with GitHub Pages at `https://oloid-studio.github.io/oloid-site/` via `.github/workflows/pages.yml`. There is no custom domain and no CNAME in this repository.
+The site is published with GitHub Pages at `https://oloid.studio` via `.github/workflows/pages.yml`. The custom domain is set in `public/CNAME`.

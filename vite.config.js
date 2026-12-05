@@ -1,7 +1,7 @@
 import { defineConfig } from 'vite';
 
 export default defineConfig({
-  base: '/oloid-site/',
+  base: '/',
   build: {
     target: 'es2020',
     sourcemap: false,
