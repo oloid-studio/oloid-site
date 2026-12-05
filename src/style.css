@@ -62,6 +62,33 @@ body {
   color: var(--muted);
 }
 
+.contact {
+  display: inline-block;
+  margin-top: 0.55rem;
+  font-size: clamp(0.7rem, 1.8vw, 0.8rem);
+  font-weight: 400;
+  letter-spacing: 0.04em;
+  color: var(--faint);
+  text-decoration: none;
+  border-radius: 2px;
+  pointer-events: auto;
+  white-space: nowrap;
+}
+
+.contact:hover {
+  color: var(--muted);
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+}
+
+.contact:focus-visible {
+  color: var(--muted);
+  outline: 2px solid var(--faint);
+  outline-offset: 3px;
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+}
+
 .footer {
   position: fixed;
   left: 0;
@@ -69,33 +96,12 @@ body {
   bottom: 0;
   z-index: 1;
   display: flex;
-  justify-content: space-between;
+  justify-content: flex-start;
   align-items: center;
-  gap: 1rem;
   padding: 1rem 1.25rem calc(1rem + env(safe-area-inset-bottom));
   font-size: 0.72rem;
   letter-spacing: 0.04em;
   color: var(--faint);
-}
-
-.footer a {
-  color: var(--faint);
-  text-decoration: none;
-  border-radius: 2px;
-}
-
-.footer a:hover {
-  color: var(--muted);
-  text-decoration: underline;
-  text-underline-offset: 0.18em;
-}
-
-.footer a:focus-visible {
-  color: var(--muted);
-  outline: 2px solid var(--faint);
-  outline-offset: 3px;
-  text-decoration: underline;
-  text-underline-offset: 0.18em;
 }
 
 @media (max-width: 420px) {

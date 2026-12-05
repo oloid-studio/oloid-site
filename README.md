@@ -24,7 +24,7 @@ Then open `http://127.0.0.1:4173/`.
 
 ## Contact
 
-The footer mailto is `hello@oloid.studio` (`CONTACT_EMAIL` in `src/config.js`).
+The contact mailto is `hello@oloid.studio` (`CONTACT_EMAIL` in `src/config.js`), shown under the studio line.
 
 ## Hosting
 
