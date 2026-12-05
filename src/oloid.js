@@ -1,17 +1,18 @@
 import * as THREE from 'three';
-import { ConvexGeometry } from 'three/addons/geometries/ConvexGeometry.js';
 
 /**
- * Unit oloid: convex hull of two perpendicular unit circles, each passing
- * through the other's centre. Coordinates and the rolling development follow
- * Dirnboeck and Stachel, Journal for Geometry and Graphics, 1997:
+ * Unit oloid: the convex hull of two perpendicular unit circles, each
+ * passing through the other's centre. Coordinates and the rolling
+ * development follow Dirnboeck and Stachel, Journal for Geometry and
+ * Graphics, 1997:
  *
  *   kA: x^2 + (y + 1/2)^2 = 1, z = 0
  *   kB: (y - 1/2)^2 + z^2 = 1, x = 0
  *
- * One rolling stroke is given in closed form. Later strokes are the same net
- * reflected across the end generator, which is how the second half of the
- * developable surface unrolls onto the plane.
+ * The render mesh is the ruled developable surface itself, with analytic
+ * supporting-plane normals (constant along each generator, varying
+ * smoothly from one generator to the next). The two 240 degree circular
+ * arcs are real creases and are not smoothed over.
  */
 
 export const T_LIMIT = (2 * Math.PI) / 3;
@@ -28,8 +29,8 @@ function circleA(t) {
   return new THREE.Vector3(Math.sin(t), -0.5 - Math.cos(t), 0);
 }
 
-function circleB(u) {
-  return new THREE.Vector3(0, 0.5 + Math.cos(u), Math.sin(u));
+function clampT(t) {
+  return THREE.MathUtils.clamp(t, -T_LIMIT, T_LIMIT);
 }
 
 export function generatorPoints(t, signZ = -1) {
@@ -50,29 +51,93 @@ export function frameAt(t, signZ = -1) {
   const v = tangentA(t);
   const AB = new THREE.Vector3().subVectors(B, A);
   const n = new THREE.Vector3().crossVectors(v, AB);
-  if (n.lengthSq() < 1e-14) n.set(0, 0, 1);
-  else n.normalize();
+  if (n.lengthSq() < 1e-12) {
+    // At the end generators B lies in the plane of kA; fall back to the circle plane.
+    n.crossVectors(v, new THREE.Vector3(0, 0, 1));
+    if (n.lengthSq() < 1e-12) n.set(0, 0, 1);
+    else n.normalize();
+  } else n.normalize();
+  // n is inward (towards the origin).
   if (n.dot(A) > 0) n.negate();
   const w = new THREE.Vector3().crossVectors(n, v).normalize();
   return { A, B, v, w, n };
 }
 
+/**
+ * Ruled oloid surface: at least 128 samples along each 240 degree arc,
+ * generators tessellated between the two circles. Normals are the
+ * outward supporting-plane normals, left sharp at the circular creases
+ * by not sharing vertices between the two halves.
+ */
 export function buildOloidGeometry(segments = 192) {
-  const points = [];
-  const n = Math.max(64, Math.floor(segments));
-  for (let i = 0; i < n; i++) {
-    const t = (i / n) * Math.PI * 2;
-    points.push(circleA(t), circleB(t));
+  const tCount = Math.max(128, Math.floor(segments));
+  const uCount = 20;
+  const tMin = clampT(-T_LIMIT);
+  const tMax = clampT(T_LIMIT);
+  const positions = [];
+  const normals = [];
+  const indices = [];
+
+  function addPatch(signZ) {
+    const base = positions.length / 3;
+    const first = positions.length;
+    for (let i = 0; i < tCount; i++) {
+      const t = tMin + (tMax - tMin) * (i / (tCount - 1));
+      const { A, B, n } = frameAt(t, signZ);
+      const nOut = n.clone().negate();
+      for (let j = 0; j < uCount; j++) {
+        const u = j / (uCount - 1);
+        const P = A.clone().lerp(B, u);
+        positions.push(P.x, P.y, P.z);
+        normals.push(nOut.x, nOut.y, nOut.z);
+      }
+    }
+    // Winding at mid-arc, where the generator is longest and not degenerate.
+    const mid = Math.floor(tCount / 2);
+    const { n: nMid } = frameAt(tMin + (tMax - tMin) * (mid / (tCount - 1)), signZ);
+    const nOutMid = nMid.clone().negate();
+    const midBase = first + mid * uCount * 3;
+    const ax = positions[midBase];
+    const ay = positions[midBase + 1];
+    const az = positions[midBase + 2];
+    const bx = positions[midBase + 3];
+    const by = positions[midBase + 4];
+    const bz = positions[midBase + 5];
+    const cx = positions[midBase + uCount * 3];
+    const cy = positions[midBase + uCount * 3 + 1];
+    const cz = positions[midBase + uCount * 3 + 2];
+    const e1x = bx - ax;
+    const e1y = by - ay;
+    const e1z = bz - az;
+    const e2x = cx - ax;
+    const e2y = cy - ay;
+    const e2z = cz - az;
+    const tx = e1y * e2z - e1z * e2y;
+    const ty = e1z * e2x - e1x * e2z;
+    const tz = e1x * e2y - e1y * e2x;
+    const flip = tx * nOutMid.x + ty * nOutMid.y + tz * nOutMid.z < 0;
+
+    for (let i = 0; i < tCount - 1; i++) {
+      for (let j = 0; j < uCount - 1; j++) {
+        const a = base + i * uCount + j;
+        const b = a + 1;
+        const c = a + uCount;
+        const d = c + 1;
+        if (flip) indices.push(a, c, b, b, c, d);
+        else indices.push(a, b, c, b, d, c);
+      }
+    }
   }
-  const geometry = new ConvexGeometry(points);
-  geometry.computeVertexNormals();
+
+  addPatch(-1);
+  addPatch(1);
+
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+  geometry.setIndex(indices);
   geometry.computeBoundingSphere();
   return geometry;
-}
-
-function clampT(t) {
-  const limit = T_LIMIT - 1e-5;
-  return THREE.MathUtils.clamp(t, -limit, limit);
 }
 
 export function development(t) {
@@ -130,26 +195,71 @@ function worldGenerator(mat, t, signZ) {
   };
 }
 
-/** Planar isometry that maps segment P1Q1 to P2Q2, both in the XZ (ground) plane. */
-function segmentMap(p1, q1, p2, q2) {
-  const d1 = q1.clone().sub(p1);
-  const d2 = q2.clone().sub(p2);
-  d1.y = 0;
-  d2.y = 0;
-  const a1 = Math.atan2(d1.z, d1.x);
-  const a2 = Math.atan2(d2.z, d2.x);
-  const yaw = a2 - a1;
-  const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw);
-  const trans = p2.clone().sub(p1.clone().applyQuaternion(q));
-  trans.y = 0;
-  return new THREE.Matrix4().compose(trans, q, new THREE.Vector3(1, 1, 1));
+function zFlip() {
+  return new THREE.Matrix4().set(
+    1, 0, 0, 0,
+    0, 1, 0, 0,
+    0, 0, -1, 0,
+    0, 0, 0, 1
+  );
+}
+
+/** Reflection through the vertical plane that contains the ground line AB. */
+function reflectionAcrossLineXZ(a, b) {
+  const d = new THREE.Vector3(b.x - a.x, 0, b.z - a.z);
+  if (d.lengthSq() < 1e-14) d.set(1, 0, 0);
+  else d.normalize();
+  const dx = d.x;
+  const dz = d.z;
+  const R = new THREE.Matrix4().set(
+    2 * dx * dx - 1, 0, 2 * dx * dz, 0,
+    0, 1, 0, 0,
+    2 * dz * dx, 0, 2 * dz * dz - 1, 0,
+    0, 0, 0, 1
+  );
+  const pre = new THREE.Matrix4().makeTranslation(-a.x, 0, -a.z);
+  const post = new THREE.Matrix4().makeTranslation(a.x, 0, a.z);
+  return post.multiply(R).multiply(pre);
 }
 
 /**
- * Build a long one-way roll: stroke 0 is the closed-form development, then each
- * following stroke is that same net reflected (via a planar isometry) across
- * the current end generator, with the other sign of B so the second half of
- * the surface comes into contact.
+ * Subtract the net travel along the rolling line so the mesh stays in
+ * frame, but keep the sideways meander (the oloid's characteristic wobble)
+ * and the small height variation.
+ */
+function centerPosesKeepingWobble(poses) {
+  const origins = poses.map((m) => new THREE.Vector3().applyMatrix4(m));
+  const n = origins.length;
+  const travel = origins[n - 1].clone().sub(origins[0]);
+  travel.y = 0;
+  const dir = travel.lengthSq() < 1e-10 ? new THREE.Vector3(1, 0, 0) : travel.normalize();
+  const side = new THREE.Vector3(-dir.z, 0, dir.x);
+
+  const along = origins.map((o) => o.x * dir.x + o.z * dir.z);
+  const lat = origins.map((o) => o.x * side.x + o.z * side.z);
+  const alongAdj = along.map((a, i) => a - (along[0] + (along[n - 1] - along[0]) * (i / (n - 1))));
+  const meanA = alongAdj.reduce((s, v) => s + v, 0) / n;
+  const meanL = lat.reduce((s, v) => s + v, 0) / n;
+
+  const T = new THREE.Vector3();
+  const Q = new THREE.Quaternion();
+  const S = new THREE.Vector3();
+  for (let i = 0; i < n; i++) {
+    const da = alongAdj[i] - meanA;
+    const dl = lat[i] - meanL;
+    const nx = dir.x * da + side.x * dl;
+    const nz = dir.z * da + side.z * dl;
+    poses[i].decompose(T, Q, S);
+    T.x += nx - origins[i].x;
+    T.z += nz - origins[i].z;
+    poses[i].compose(T, Q, S);
+  }
+}
+
+/**
+ * One-way developable roll. Each stroke after the first is the previous net
+ * reflected across the end generator, so the surface unrolls along a straight
+ * line instead of retracing.
  */
 export function buildRollPoses(stepsPerPhase = 180) {
   const tMin = clampT(-T_LIMIT);
@@ -164,30 +274,38 @@ export function buildRollPoses(stepsPerPhase = 180) {
 
   const nPhases = 4;
   const poses = [];
-  let align = new THREE.Matrix4();
+  const F = zFlip();
+  let worldR = new THREE.Matrix4();
+  let bodyF = new THREE.Matrix4();
 
   for (let phase = 0; phase < nPhases; phase++) {
-    const signZ = phase % 2 === 0 ? -1 : 1;
     const ts = phase % 2 === 0 ? tsFwd : tsBack;
     const start = 0;
-
-    if (phase > 0) {
-      const prevSign = (phase - 1) % 2 === 0 ? -1 : 1;
-      const prevT = (phase - 1) % 2 === 0 ? tMax : tMin;
-      const prevPose = new THREE.Matrix4().multiplyMatrices(align, motionMatrix(prevT, prevSign));
-      const nextBase = motionMatrix(ts[0], signZ);
-      const prevG = worldGenerator(prevPose, prevT, prevSign);
-      const nextG = worldGenerator(nextBase, ts[0], signZ);
-      // Map the new stroke's starting generator onto the previous ending generator.
-      align = segmentMap(nextG.A, nextG.B, prevG.A, prevG.B);
-    }
-
     for (let i = start; i < ts.length; i++) {
-      const base = motionMatrix(ts[i], signZ);
-      poses.push(new THREE.Matrix4().multiplyMatrices(align, base));
+      const M = motionMatrix(ts[i], -1);
+      const MF = new THREE.Matrix4().multiplyMatrices(M, bodyF);
+      poses.push(new THREE.Matrix4().multiplyMatrices(worldR, MF));
     }
+    const endT = phase % 2 === 0 ? tMax : tMin;
+    const endPose = poses[poses.length - 1];
+    const endG = worldGenerator(endPose, endT, -1);
+    const endA = endG.A.clone();
+    const endB = endG.B.clone();
+    // After an odd phase, body space is flipped, so the end generator in
+    // body coordinates is the z-image of the signZ=-1 generator.
+    if (phase % 2 === 1) {
+      const flipped = frameAt(endT, -1);
+      flipped.A.z *= -1;
+      flipped.B.z *= -1;
+      endA.copy(flipped.A).applyMatrix4(endPose);
+      endB.copy(flipped.B).applyMatrix4(endPose);
+    }
+    const R = reflectionAcrossLineXZ(endA, endB);
+    worldR = new THREE.Matrix4().multiplyMatrices(R, worldR);
+    bodyF = phase % 2 === 0 ? F.clone() : new THREE.Matrix4();
   }
 
+  centerPosesKeepingWobble(poses);
   return { poses, tMin, tMax };
 }
 
@@ -207,11 +325,7 @@ export function interpolatePose(poses, u) {
   poses[i + 1].decompose(b, qb, sb);
   a.lerp(b, f);
   qa.slerp(qb, f);
-  const mat = new THREE.Matrix4().compose(a, qa, new THREE.Vector3(1, 1, 1));
-  const origin = new THREE.Vector3().applyMatrix4(mat);
-  a.x -= origin.x;
-  a.z -= origin.z;
   return new THREE.Matrix4().compose(a, qa, new THREE.Vector3(1, 1, 1));
 }
 
-export const REST_POSE_U = 0.12;
+export const REST_POSE_U = 0.32;

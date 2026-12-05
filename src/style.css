@@ -1,9 +1,9 @@
 :root {
   color-scheme: dark;
-  --bg: #080809;
+  --bg: #0a0a0a;
   --ink: #ecece8;
   --muted: #8b8b90;
-  --faint: #5c5c62;
+  --faint: #8a8a8a;
 }
 
 * {
@@ -38,7 +38,7 @@ body {
   position: fixed;
   left: 0;
   right: 0;
-  bottom: clamp(5.25rem, 14.5vh, 7.6rem);
+  top: 58%;
   z-index: 1;
   text-align: center;
   pointer-events: none;
@@ -81,11 +81,19 @@ body {
 .footer a {
   color: var(--faint);
   text-decoration: none;
+  border-radius: 2px;
 }
 
-.footer a:hover,
+.footer a:hover {
+  color: var(--muted);
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+}
+
 .footer a:focus-visible {
   color: var(--muted);
+  outline: 2px solid var(--faint);
+  outline-offset: 3px;
   text-decoration: underline;
   text-underline-offset: 0.18em;
 }

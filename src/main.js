@@ -11,13 +11,16 @@ import {
 
 const YEAR_EL = document.getElementById('year');
 const CONTACT_EL = document.getElementById('contact');
+const OVERLAY = document.querySelector('.overlay');
+const FOOTER = document.querySelector('.footer');
 YEAR_EL.textContent = String(new Date().getFullYear());
 CONTACT_EL.href = `mailto:${CONTACT_EMAIL}`;
 CONTACT_EL.textContent = CONTACT_EMAIL;
 
+const BG = 0x0a0a0a;
 const canvas = document.getElementById('stage');
 const mobile = isMobileView();
-const segments = mobile ? 128 : 256;
+const segments = mobile ? 128 : 192;
 
 const renderer = new THREE.WebGLRenderer({
   canvas,
@@ -26,46 +29,45 @@ const renderer = new THREE.WebGLRenderer({
   powerPreference: 'high-performance',
 });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, mobile ? 1.5 : 2));
-renderer.setClearColor(0x080809, 1);
+renderer.setClearColor(BG, 1);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 0.92;
+renderer.toneMappingExposure = 0.88;
 
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x080809);
+scene.background = new THREE.Color(BG);
 
 const camera = new THREE.PerspectiveCamera(34, 1, 0.1, 40);
-camera.position.set(1.55, 1.15, 7.35);
+// Raised 3/4 view so the form stays readable and is not held edge-on.
+camera.position.set(2.9, 3.2, 5.85);
 camera.lookAt(0, 0.32, 0);
+camera.updateMatrixWorld();
 
-const fill = new THREE.DirectionalLight(0xb7c0cc, 0.18);
-fill.position.set(-2.4, 1.6, 3.2);
-scene.add(fill);
-
-const key = new THREE.DirectionalLight(0xf3f1ea, 0.22);
-key.position.set(1.8, 2.4, 2.2);
+const key = new THREE.DirectionalLight(0xe8e8ea, 0.7);
+key.position.set(2.6, 3.2, 3.4);
 scene.add(key);
 
-const rim = new THREE.DirectionalLight(0xf7f5f0, 2.6);
-rim.position.set(-0.6, 1.1, -3.6);
+const fill = new THREE.DirectionalLight(0xc8c8cc, 0.24);
+fill.position.set(-3.2, 1.4, 2.6);
+scene.add(fill);
+
+const rim = new THREE.DirectionalLight(0xe6eef4, 1.85);
+rim.position.set(-0.4, 1.6, -4.4);
 scene.add(rim);
 
-const rimKick = new THREE.DirectionalLight(0xd5dde8, 0.85);
-rimKick.position.set(2.4, 0.3, -2.2);
+const rimKick = new THREE.DirectionalLight(0xd2d8de, 0.55);
+rimKick.position.set(2.8, 0.8, -3.2);
 scene.add(rimKick);
 
-const hemi = new THREE.HemisphereLight(0x2c3038, 0x080809, 0.55);
+const hemi = new THREE.HemisphereLight(0x3a3a40, 0x0a0a0a, 0.32);
 scene.add(hemi);
 
 const geometry = buildOloidGeometry(segments);
-const material = new THREE.MeshPhysicalMaterial({
-  color: 0x5c5d64,
-  metalness: 0.62,
-  roughness: 0.38,
-  clearcoat: 0.55,
-  clearcoatRoughness: 0.28,
-  reflectivity: 0.55,
-  iridescence: 0,
+const material = new THREE.MeshStandardMaterial({
+  color: 0x5a5b62,
+  metalness: 0.12,
+  roughness: 0.55,
+  flatShading: false,
   envMapIntensity: 0.0,
 });
 
@@ -74,8 +76,9 @@ material.onBeforeCompile = (shader) => {
     '#include <opaque_fragment>',
     `
     vec3 _viewDir = normalize(-vViewPosition);
-    float _fres = pow(1.0 - clamp(dot(normalize(normal), _viewDir), 0.0, 1.0), 2.6);
-    outgoingLight += _fres * vec3(0.28, 0.30, 0.33);
+    float _ndv = clamp(dot(normalize(normal), _viewDir), 0.0, 1.0);
+    float _fres = pow(1.0 - _ndv, 2.4);
+    outgoingLight += _fres * vec3(0.30, 0.32, 0.35);
     #include <opaque_fragment>
     `
   );
@@ -83,46 +86,17 @@ material.onBeforeCompile = (shader) => {
 
 const mesh = new THREE.Mesh(geometry, material);
 mesh.matrixAutoUpdate = false;
-const rimShell = new THREE.Mesh(
-  geometry,
-  new THREE.ShaderMaterial({
-    vertexShader: `
-      varying vec3 vN;
-      varying vec3 vV;
-      void main() {
-        vec4 mv = modelViewMatrix * vec4(position, 1.0);
-        vN = normalize(normalMatrix * normal);
-        vV = normalize(-mv.xyz);
-        gl_Position = projectionMatrix * mv;
-      }
-    `,
-    fragmentShader: `
-      varying vec3 vN;
-      varying vec3 vV;
-      void main() {
-        float f = pow(1.0 - abs(dot(normalize(vN), normalize(vV))), 2.8);
-        f *= 0.45;
-        gl_FragColor = vec4(vec3(0.78, 0.80, 0.84) * f, f);
-      }
-    `,
-    transparent: true,
-    depthWrite: false,
-    blending: THREE.AdditiveBlending,
-  })
-);
-rimShell.matrixAutoUpdate = false;
 
 const holder = new THREE.Group();
 holder.scale.setScalar(0.72);
-holder.position.y = -0.08;
 holder.add(mesh);
-holder.add(rimShell);
 scene.add(holder);
 
 const steps = mobile ? 112 : 160;
 const { poses } = buildRollPoses(steps);
 
-const cycleSeconds = 18;
+const cycleSeconds = 9;
+const SHAPE_TYPE_GAP = 88;
 let reduceMotion = reducedMotionPreferred();
 let poseLock = null;
 const motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -142,11 +116,83 @@ const stats = {
 window.__oloidStats = stats;
 
 function applyPose(u) {
-  const m = interpolatePose(poses, u);
-  mesh.matrix.copy(m);
+  mesh.matrix.copy(interpolatePose(poses, u));
   mesh.matrixWorldNeedsUpdate = true;
-  rimShell.matrix.copy(m);
-  rimShell.matrixWorldNeedsUpdate = true;
+}
+
+function projectMeshScreen() {
+  mesh.updateWorldMatrix(true, true);
+  const pos = mesh.geometry.getAttribute('position');
+  const height = Math.max(1, window.innerHeight);
+  const width = Math.max(1, window.innerWidth);
+  const v = new THREE.Vector3();
+  let top = Infinity;
+  let bottom = -Infinity;
+  for (let i = 0; i < pos.count; i++) {
+    v.fromBufferAttribute(pos, i);
+    mesh.localToWorld(v);
+    v.project(camera);
+    if (v.z < -1 || v.z > 1) continue;
+    const sy = (-v.y * 0.5 + 0.5) * height;
+    if (sy < top) top = sy;
+    if (sy > bottom) bottom = sy;
+  }
+  if (!Number.isFinite(top) || !Number.isFinite(bottom)) {
+    return { top: height * 0.28, bottom: height * 0.52, width, height };
+  }
+  return { top, bottom, width, height };
+}
+
+function worldYForPixels(pixels) {
+  const target = new THREE.Vector3(0, 0.32, 0);
+  const dist = camera.position.distanceTo(target);
+  const worldHeight = 2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) * 0.5) * dist;
+  return (pixels / Math.max(1, window.innerHeight)) * worldHeight;
+}
+
+const LAYOUT_SAMPLES = [0, 0.08, 0.18, 0.32, 0.5, 0.68, 0.82, 0.95];
+
+function projectUnion() {
+  let top = Infinity;
+  let bottom = -Infinity;
+  let width = 1;
+  let height = 1;
+  for (const u of LAYOUT_SAMPLES) {
+    applyPose(u);
+    holder.updateMatrixWorld(true);
+    const shape = projectMeshScreen();
+    width = shape.width;
+    height = shape.height;
+    if (shape.top < top) top = shape.top;
+    if (shape.bottom > bottom) bottom = shape.bottom;
+  }
+  return { top, bottom, width, height };
+}
+
+function layoutHero() {
+  if (!OVERLAY) return;
+  camera.updateMatrixWorld();
+  const ref = poseLock != null ? poseLock : REST_POSE_U;
+  holder.position.y = 0;
+  holder.updateMatrixWorld(true);
+  const footerH = FOOTER ? FOOTER.getBoundingClientRect().height : 48;
+  const avail = Math.max(1, window.innerHeight - footerH);
+  OVERLAY.style.bottom = 'auto';
+  OVERLAY.style.transform = 'none';
+  const typeH = OVERLAY.getBoundingClientRect().height;
+  for (let i = 0; i < 4; i++) {
+    const shape = projectUnion();
+    const groupHeight = (shape.bottom - shape.top) + SHAPE_TYPE_GAP + typeH;
+    const desiredTop = (avail - groupHeight) * 0.5;
+    const deltaPx = shape.top - desiredTop;
+    if (Math.abs(deltaPx) < 0.5) break;
+    holder.position.y += worldYForPixels(deltaPx);
+    holder.updateMatrixWorld(true);
+  }
+  const shape = projectUnion();
+  OVERLAY.style.top = `${shape.bottom + SHAPE_TYPE_GAP}px`;
+  applyPose(ref);
+  holder.updateMatrixWorld(true);
 }
 
 function resize() {
@@ -156,15 +202,16 @@ function resize() {
   camera.updateProjectionMatrix();
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isMobileView() ? 1.5 : 2));
   renderer.setSize(width, height, false);
+  layoutHero();
 }
 
 window.addEventListener('resize', () => {
   resize();
-  if (reduceMotion) renderer.render(scene, camera);
+  renderer.render(scene, camera);
 });
 
 resize();
-applyPose(REST_POSE_U);
+applyPose(poseLock != null ? poseLock : REST_POSE_U);
 renderer.render(scene, camera);
 
 let start = performance.now();
@@ -191,19 +238,6 @@ function frame(now) {
 
   renderer.render(scene, camera);
   requestAnimationFrame(frame);
-
-window.__oloidSetU = (u) => {
-  poseLock = u;
-  applyPose(u);
-  renderer.render(scene, camera);
-};
-window.__oloidReduce = (on) => {
-  reduceMotion = !!on;
-  poseLock = on ? REST_POSE_U : null;
-  if (on) applyPose(REST_POSE_U);
-  renderer.render(scene, camera);
-};
-window.__oloidClearLock = () => { poseLock = null; };
 }
 
 requestAnimationFrame(frame);
@@ -219,4 +253,25 @@ window.__oloidReduce = (on) => {
   if (on) applyPose(REST_POSE_U);
   renderer.render(scene, camera);
 };
-window.__oloidClearLock = () => { poseLock = null; };
+window.__oloidClearLock = () => {
+  poseLock = null;
+};
+window.__oloidLayoutInfo = () => {
+  const shape = projectMeshScreen();
+  const overlayRect = OVERLAY.getBoundingClientRect();
+  const footerH = FOOTER ? FOOTER.getBoundingClientRect().height : 0;
+  return {
+    shapeTop: shape.top,
+    shapeBottom: shape.bottom,
+    typeTop: overlayRect.top,
+    typeBottom: overlayRect.bottom,
+    gap: overlayRect.top - shape.bottom,
+    groupTop: shape.top,
+    groupBottom: overlayRect.bottom,
+    groupCenter: (shape.top + overlayRect.bottom) * 0.5,
+    frameCenter: (window.innerHeight - footerH) * 0.5,
+    footerH,
+    width: window.innerWidth,
+    height: window.innerHeight,
+  };
+};
